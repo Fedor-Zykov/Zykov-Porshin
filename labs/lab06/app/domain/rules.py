@@ -37,17 +37,34 @@ class DailyLimit(LimitRule):
 
 class ContactlessLimit(LimitRule):
     def check(self, context: LimitCheckContext) -> CheckResult:
-        raise NotImplementedError("ЛР6: ограничить бесконтактную операцию")
+        context.amount.same_currency(self.maximum)  # Сначала проверяем валюту
+        if not context.contactless:  # Для обычной покупки лимит суммы не применяется
+            return CheckResult(True)
+        if context.amount.amount > self.maximum.amount:
+            return CheckResult(False, "CONTACTLESS_LIMIT_EXCEEDED")
+        return CheckResult(True)  # Сумма не превышает лимит
 
 
 class MonthlyLimit(LimitRule):
     def check(self, context):
-        raise NotImplementedError("ЛР6: реализуйте MonthlyLimit.check по TASK.md")
+        context.amount.same_currency(self.maximum)
+        if context.projected_month().amount > self.maximum.amount:
+            return CheckResult(False, "MONTHLY_LIMIT_EXCEEDED")
+        return CheckResult(True)
 
 
 class AmountRangeLimit(LimitRule):
     def __init__(self, minimum, maximum):
-        raise NotImplementedError("ЛР6: реализуйте AmountRangeLimit.__init__ по TASK.md")
+        super().__init__(maximum)
+        if not isinstance(minimum, Money):
+            raise DomainError("INVALID_CONFIG")
+        minimum.same_currency(self.maximum)
+        if minimum.amount > self.maximum.amount:
+            raise DomainError("INVALID_CONFIG")
+        self._minimum = minimum
 
     def check(self, context):
-        raise NotImplementedError("ЛР6: реализуйте AmountRangeLimit.check по TASK.md")
+        context.amount.same_currency(self.maximum)
+        if not self._minimum.amount <= context.amount.amount <= self.maximum.amount:
+            return CheckResult(False, "AMOUNT_OUTSIDE_RANGE")
+        return CheckResult(True)
